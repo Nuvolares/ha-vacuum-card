@@ -5,7 +5,7 @@
  * the vacuum entity, select/sensor/button entities and the dreame_vacuum.* services.
  */
 
-const VERSION = "0.1.0";
+const VERSION = "0.1.1";
 const DOMAIN = "dreame_vacuum";
 const MIN_ZONE_MM = 200;
 const WALL_HIT_MM = 250;
@@ -163,6 +163,8 @@ const esc = (s) =>
 
 const STYLE = `
 :host { display: block; }
+[hidden] { display: none !important; }
+.diag { margin-top: 8px; font-size: .75rem; text-align: left; font-family: var(--code-font-family, monospace); white-space: pre-wrap; word-break: break-all; }
 ha-card { overflow: hidden; padding-bottom: 8px; }
 .head { display: flex; align-items: center; gap: 12px; padding: 16px 16px 8px; }
 .head .title { flex: 1; min-width: 0; }
@@ -314,10 +316,21 @@ class VacuumControlCard extends Base {
     const ents = this._deviceEntities();
     const st = this._hass.states;
     let camera = this._config.map_entity;
+    // Main live map is camera.<name>_map; saved maps are _map_1, _map_2…; wifi maps contain "wifi".
+    const allCams = ents.filter((e) => e.startsWith("camera."));
     if (!camera) {
-      const cams = ents.filter((e) => e.startsWith("camera.") && st[e].attributes.calibration_points);
-      camera = cams.find((e) => e.endsWith("_map") && !/saved_map|wifi/.test(e)) || cams[0];
+      const live = allCams.filter((e) => !/wifi|_map_data$/.test(e));
+      camera =
+        live.find((e) => /_map$/.test(e)) ||
+        live.find((e) => st[e].attributes.calibration_points) ||
+        live[0];
     }
+    // Fallback when the device registry gives nothing (e.g. entity not linked to a device).
+    if (!camera) {
+      const base = this._config.entity.replace(/^vacuum\./, "");
+      if (st[`camera.${base}_map`]) camera = `camera.${base}_map`;
+    }
+    this._diag = { deviceEntities: ents.length, cameras: allCams, camera: camera || null };
     const settings = this._config.settings
       ? this._config.settings.filter((e) => st[e])
       : SETTING_KEYS.map((k) => this._find(ents, "select", "_" + k)).filter(Boolean);
@@ -490,6 +503,21 @@ class VacuumControlCard extends Base {
       this._img.hidden = true;
       this._svg.style.display = "none";
       empty.hidden = false;
+      const d = this._diag || {};
+      const cam = d.camera && this._hass.states[d.camera];
+      empty.innerHTML = `No map available yet
+        <div class="diag">${esc(
+          [
+            `vacuum: ${this._config.entity}`,
+            `entities on device: ${d.deviceEntities}`,
+            `cameras on device: ${d.cameras?.join(", ") || "none"}`,
+            `map camera: ${d.camera || "none"}${cam ? ` (state: ${cam.state})` : d.camera ? " (not in states)" : ""}`,
+            cam ? `entity_picture: ${cam.attributes.entity_picture ? "yes" : "no"}` : "",
+            cam ? `attributes: ${Object.keys(cam.attributes).join(", ")}` : "",
+          ]
+            .filter(Boolean)
+            .join("\n")
+        )}</div>`;
       this._mapData = null;
       return;
     }
