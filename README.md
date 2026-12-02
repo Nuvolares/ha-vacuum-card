@@ -4,7 +4,7 @@ A Lovelace card for robot vacuums that run on the `dreame_vacuum` custom integra
 
 ## Features
 
-- **Map** from the integration's map camera, with the robot, charger and path already drawn in. On the card the whole map is shown scaled to `map_size` % (default 50 %, so half the height); cleaned area and cleaning time sit on top of it. The expand button (or `map_display: popup`, which replaces the map with a **Map** button) opens it large in a popup with its own Clean / Stop / Dock buttons.
+- **Map** from the integration's map camera, with the robot, charger and path already drawn in. On the card the whole map is fitted into a box `map_height` pixels tall (default 220), whatever its shape, so several cards line up; cleaned area and cleaning time sit on top of it. The expand button (or `map_display: popup`, which replaces the map with a **Map** button) opens it large in a popup with its own Clean / Stop / Dock buttons.
 - **Rooms:** tap rooms on the map or in the chip list (numbered in the order you pick them) and choose 1–3 passes. The main button then reads "Clean N rooms"; with nothing selected it cleans everything.
 - **Zone:** drag rectangles on the map (up to 5 by default); the main button cleans them.
 - **Go to:** tap a point; the main button sends the robot there.
@@ -46,7 +46,7 @@ show_settings: true
 show_consumables: true
 max_zones: 5
 map_display: inline                # inline = scaled map on the card, popup = only a Map button
-map_size: 50                       # inline map size in % (50 = half the height)
+map_height: 220                    # map height on the card, in pixels
 settings:                          # override which select entities appear
   - select.my_vacuum_suction_level
   - select.my_vacuum_cleaning_mode

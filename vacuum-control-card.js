@@ -5,7 +5,7 @@
  * the vacuum entity, select/sensor/button entities and the dreame_vacuum.* services.
  */
 
-const VERSION = "0.3.0";
+const VERSION = "0.4.0";
 const DOMAIN = "dreame_vacuum";
 const MIN_ZONE_MM = 200;
 const WALL_HIT_MM = 250;
@@ -177,8 +177,10 @@ ha-card { overflow: hidden; padding-bottom: 8px; }
 
 .map-wrap { position: relative; margin: 4px 12px; border-radius: 14px; overflow: hidden;
   background: var(--secondary-background-color); min-height: 120px; }
-/* Inline: whole map scaled to --map-scale of the card width (so height shrinks by the same factor). */
-.map-inner { position: relative; width: var(--map-scale, 50%); margin: 0 auto; }
+/* Inline: a box of exactly map_height px; the whole map is fitted inside it and centred. */
+.map-fit { height: var(--map-h, 220px); display: flex; align-items: center; justify-content: center; }
+.map-inner { position: relative; width: min(100%, calc(var(--map-h, 220px) * var(--map-aspect, 1))); }
+.map-section.open .map-fit { height: auto; }
 .map-wrap img { display: block; width: 100%; height: auto; user-select: none; -webkit-user-drag: none; }
 .map-section.popup-only:not(.open) { display: none; }
 .map-section:not(.open) .popup-head, .map-section:not(.open) .popup-actions { display: none; }
@@ -316,7 +318,7 @@ class VacuumControlCard extends Base {
       show_consumables: true,
       max_zones: 5,
       map_display: "inline",
-      map_size: 50,
+      map_height: 220,
       ...config,
     };
     this._built = false;
@@ -482,7 +484,7 @@ class VacuumControlCard extends Base {
           <div class="popup-head"><span class="name">Map</span>
             <button class="icon-btn" data-action="popup-close" title="Close"><ha-icon icon="mdi:close"></ha-icon></button></div>
           <div class="map-wrap">
-            <div class="map-inner"><img alt=""><svg xmlns="http://www.w3.org/2000/svg"></svg></div>
+            <div class="map-fit"><div class="map-inner"><img alt=""><svg xmlns="http://www.w3.org/2000/svg"></svg></div></div>
             <div class="map-stats"></div>
             <button class="map-btn" data-action="popup-open" title="Open large map"><ha-icon icon="mdi:arrow-expand"></ha-icon></button>
             <div class="map-empty" hidden>No map available yet</div>
@@ -501,9 +503,9 @@ class VacuumControlCard extends Base {
     this._svg = root.querySelector("svg");
     this._section = root.querySelector(".map-section");
     if (this._img) {
-      // Inline the whole map is scaled to map_size % of the card width, so its height shrinks by the same factor.
-      const size = Math.max(20, Math.min(100, Number(this._config.map_size ?? this._config.map_height) || 50));
-      this._section.style.setProperty("--map-scale", `${size}%`);
+      // Inline the map always takes map_height px, whatever its shape, so several cards line up.
+      const h = Math.max(80, Math.min(1000, Number(this._config.map_height) || 220));
+      this._section.style.setProperty("--map-h", `${h}px`);
       this._img.addEventListener("load", () => {
         const { naturalWidth: w, naturalHeight: h } = this._img;
         this._svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
@@ -1181,7 +1183,7 @@ const SCHEMA = [
           },
         },
       },
-      { name: "map_size", selector: { number: { min: 20, max: 100, step: 5, mode: "slider", unit_of_measurement: "%" } } },
+      { name: "map_height", selector: { number: { min: 80, max: 800, step: 10, mode: "box", unit_of_measurement: "px" } } },
     ],
   },
   {
@@ -1200,7 +1202,7 @@ const LABELS = {
   map_entity: "Map camera (optional, found automatically)",
   title: "Title (optional)",
   map_display: "Map",
-  map_size: "Map size on the card",
+  map_height: "Map height on the card",
   show_map: "Map",
   show_settings: "Cleaning settings",
   show_consumables: "Maintenance",
@@ -1208,7 +1210,7 @@ const LABELS = {
 
 class VacuumControlCardEditor extends Base {
   setConfig(config) {
-    this._config = { show_map: true, show_settings: true, show_consumables: true, map_display: "inline", map_size: 50, ...config };
+    this._config = { show_map: true, show_settings: true, show_consumables: true, map_display: "inline", map_height: 220, ...config };
     this._render();
   }
 

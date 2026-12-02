@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.0 — 2026-12-02
+
+- Map size is now a fixed height in pixels (`map_height`, default 220 px) instead of a percentage. The whole map is fitted into that box and centred, so cards line up no matter the map's shape. `map_size` is no longer used — set `map_height` instead.
+
 ## 0.3.0 — 2026-12-02
 
 - Map is no longer cropped: on the card the whole map is scaled to `map_size` % (default 50 %, i.e. half the height). Robot-following and the scrolling window from 0.2.0 are removed.
