@@ -5,7 +5,7 @@
  * the vacuum entity, select/sensor/button entities and the dreame_vacuum.* services.
  */
 
-const VERSION = "0.2.0";
+const VERSION = "0.3.0";
 const DOMAIN = "dreame_vacuum";
 const MIN_ZONE_MM = 200;
 const WALL_HIT_MM = 250;
@@ -177,10 +177,24 @@ ha-card { overflow: hidden; padding-bottom: 8px; }
 
 .map-wrap { position: relative; margin: 4px 12px; border-radius: 14px; overflow: hidden;
   background: var(--secondary-background-color); min-height: 120px; }
-.map-scroll { overflow-y: auto; scrollbar-width: none; overscroll-behavior: contain; }
-.map-scroll::-webkit-scrollbar { display: none; }
-.map-inner { position: relative; }
+/* Inline: whole map scaled to --map-scale of the card width (so height shrinks by the same factor). */
+.map-inner { position: relative; width: var(--map-scale, 50%); margin: 0 auto; }
 .map-wrap img { display: block; width: 100%; height: auto; user-select: none; -webkit-user-drag: none; }
+.map-section.popup-only:not(.open) { display: none; }
+.map-section:not(.open) .popup-head, .map-section:not(.open) .popup-actions { display: none; }
+.map-section.open { position: fixed; z-index: 1001; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  width: min(96vw, 760px); max-height: 94vh; overflow-y: auto; padding: 4px 0 14px;
+  background: var(--ha-card-background, var(--card-background-color, #fff)); color: var(--primary-text-color);
+  border-radius: 20px; box-shadow: 0 12px 40px rgba(0,0,0,.35); }
+/* Popup: map as large as fits — full width, but no taller than ~65% of the screen. */
+.map-section.open .map-inner { width: min(100%, calc(65vh * var(--map-aspect, 1))); }
+.map-section.open .map-btn { display: none; }
+.map-backdrop { position: fixed; inset: 0; z-index: 1000; background: rgba(0,0,0,.5); }
+.popup-head { display: flex; align-items: center; padding: 8px 12px 4px 16px; }
+.popup-head .name { flex: 1; font-weight: 600; font-size: 1.1rem; }
+.popup-actions { display: flex; gap: 8px; margin: 12px 12px 0; }
+.popup-actions .big { flex: 1; justify-content: center; }
+.controls.five { grid-template-columns: repeat(5, 1fr); }
 .map-wrap svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .map-stats { position: absolute; left: 8px; bottom: 8px; display: flex; gap: 6px; pointer-events: none; }
 .map-stats span, .map-btn { display: inline-flex; align-items: center; gap: 4px; padding: 4px 9px; border-radius: 999px; font-size: .8rem;
@@ -188,6 +202,7 @@ ha-card { overflow: hidden; padding-bottom: 8px; }
   -webkit-backdrop-filter: blur(6px); box-shadow: 0 1px 3px rgba(0,0,0,.18); }
 .map-stats ha-icon, .map-btn ha-icon { --mdc-icon-size: 16px; color: var(--secondary-text-color); }
 .map-btn { position: absolute; right: 8px; bottom: 8px; padding: 6px; }
+.ver { text-align: right; font-size: .65rem; color: var(--secondary-text-color); opacity: .6; margin: 6px 12px 0; }
 .alert { display: flex; gap: 10px; align-items: flex-start; margin: 0 12px 8px; padding: 10px 12px; border-radius: 12px; font-size: .85rem; }
 .alert ha-icon { --mdc-icon-size: 22px; flex: none; }
 .alert .t { font-weight: 600; }
@@ -300,8 +315,8 @@ class VacuumControlCard extends Base {
       show_settings: true,
       show_consumables: true,
       max_zones: 5,
-      map_height: 50,
-      follow_robot: true,
+      map_display: "inline",
+      map_size: 50,
       ...config,
     };
     this._built = false;
@@ -462,36 +477,39 @@ class VacuumControlCard extends Base {
       <ha-card>
         <div class="head"></div>
         <div class="alert" hidden></div>
-        ${this._config.show_map ? `<div class="map-wrap">
-          <div class="map-scroll"><div class="map-inner"><img alt=""><svg xmlns="http://www.w3.org/2000/svg"></svg></div></div>
-          <div class="map-stats"></div>
-          <button class="map-btn" data-action="expand" hidden><ha-icon icon="mdi:arrow-expand-vertical"></ha-icon></button>
-          <div class="map-empty" hidden>No map available yet</div></div>
-        <div class="tabs"></div><div class="panel"></div>` : ""}
+        ${this._config.show_map ? `<div class="map-backdrop" data-action="popup-close" hidden></div>
+        <div class="map-section${this._popupOnly ? " popup-only" : ""}">
+          <div class="popup-head"><span class="name">Map</span>
+            <button class="icon-btn" data-action="popup-close" title="Close"><ha-icon icon="mdi:close"></ha-icon></button></div>
+          <div class="map-wrap">
+            <div class="map-inner"><img alt=""><svg xmlns="http://www.w3.org/2000/svg"></svg></div>
+            <div class="map-stats"></div>
+            <button class="map-btn" data-action="popup-open" title="Open large map"><ha-icon icon="mdi:arrow-expand"></ha-icon></button>
+            <div class="map-empty" hidden>No map available yet</div>
+          </div>
+          <div class="tabs"></div><div class="panel"></div>
+          <div class="popup-actions"></div>
+        </div>` : ""}
         <div class="toast" hidden></div>
         <div class="controls"></div>
         ${this._config.show_map ? "" : `<div class="stats"></div>`}
         ${this._config.show_settings ? `<details class="settings"><summary><ha-icon icon="mdi:tune-variant"></ha-icon>Cleaning settings</summary><div class="settings-body"></div></details>` : ""}
         ${this._config.show_consumables ? `<details class="consumables"><summary><ha-icon icon="mdi:wrench-clock"></ha-icon>Maintenance</summary><div class="cons"></div></details>` : ""}
+        <div class="ver">v${VERSION}</div>
       </ha-card>`;
     this._img = root.querySelector("img");
     this._svg = root.querySelector("svg");
-    this._scroll = root.querySelector(".map-scroll");
+    this._section = root.querySelector(".map-section");
     if (this._img) {
+      // Inline the whole map is scaled to map_size % of the card width, so its height shrinks by the same factor.
+      const size = Math.max(20, Math.min(100, Number(this._config.map_size ?? this._config.map_height) || 50));
+      this._section.style.setProperty("--map-scale", `${size}%`);
       this._img.addEventListener("load", () => {
-        this._svg.setAttribute("viewBox", `0 0 ${this._img.naturalWidth} ${this._img.naturalHeight}`);
+        const { naturalWidth: w, naturalHeight: h } = this._img;
+        this._svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
         this._svg.setAttribute("preserveAspectRatio", "none");
+        this._section.style.setProperty("--map-aspect", String(w / h));
         this._drawOverlay();
-        this._fitMap();
-      });
-      // Keep the window height in step with the card width.
-      if (globalThis.ResizeObserver) {
-        this._ro = new ResizeObserver(() => this._fitMap());
-        this._ro.observe(this._img);
-      }
-      // A manual scroll pauses robot-following for a while.
-      this._scroll.addEventListener("scroll", () => {
-        if (Date.now() > (this._autoScrollUntil || 0)) this._userScrollAt = Date.now();
       });
       this._svg.addEventListener("pointerdown", (e) => this._onDown(e));
       this._svg.addEventListener("pointermove", (e) => this._onMove(e));
@@ -566,39 +584,26 @@ class VacuumControlCard extends Base {
       <div><div class="t">${esc(title)}</div>${desc && desc.toLowerCase() !== title.toLowerCase() ? `<div class="d">${esc(desc)}</div>` : ""}</div>`;
   }
 
-  /** Limit the visible map to map_height % of its full height, unless expanded. */
-  _fitMap() {
-    if (!this._scroll || !this._img?.naturalWidth) return;
-    const full = this._img.clientHeight;
-    const pct = Math.max(20, Math.min(100, Number(this._config.map_height) || 50));
-    const expanded = this._expanded || this._mode === "edit";
-    const compact = pct < 100 && full > 0;
-    this._scroll.style.maxHeight = compact && !expanded ? `${Math.round((full * pct) / 100)}px` : "none";
-    const btn = this.shadowRoot.querySelector(".map-btn");
-    btn.hidden = !compact || this._mode === "edit";
-    btn.innerHTML = `<ha-icon icon="${expanded ? "mdi:arrow-collapse-vertical" : "mdi:arrow-expand-vertical"}"></ha-icon>`;
-    this._follow(true);
+  get _popupOnly() {
+    return this._config.map_display === "popup";
   }
 
-  /** Scroll the compact map window so the robot (or the dock) stays in view. */
-  _follow(force = false) {
-    const m = this._mapData;
-    if (!this._scroll || !m?.t || !this._img.naturalHeight) return;
-    if (this._config.follow_robot === false) return;
-    if (!force && Date.now() - (this._userScrollAt || 0) < 15000) return;
-    // Don't move the map under the user while they draw zones or pick a point.
-    if (!force && this._mode !== "rooms") return;
-    if (this._drag) return;
-    const pos = m.robot || m.charger;
-    if (!pos) return;
-    const view = this._scroll.clientHeight;
-    const full = this._img.clientHeight;
-    if (!view || full <= view + 1) return;
-    const y = (toMap(m.t, pos.x, pos.y)[1] * full) / this._img.naturalHeight;
-    const top = Math.max(0, Math.min(full - view, y - view / 2));
-    if (Math.abs(this._scroll.scrollTop - top) < 4) return;
-    this._autoScrollUntil = Date.now() + 800;
-    this._scroll.scrollTo({ top, behavior: force ? "auto" : "smooth" });
+  _setPopup(open) {
+    if (!this._section) return;
+    this._popupOpen = open;
+    this._section.classList.toggle("open", open);
+    this.shadowRoot.querySelector(".map-backdrop").hidden = !open;
+    if (open) {
+      this._escHandler = (e) => e.key === "Escape" && this._setPopup(false);
+      window.addEventListener("keydown", this._escHandler);
+    } else if (this._escHandler) {
+      window.removeEventListener("keydown", this._escHandler);
+    }
+    this._renderControls();
+  }
+
+  disconnectedCallback() {
+    if (this._popupOpen) this._setPopup(false);
   }
 
   _renderMapStats() {
@@ -638,22 +643,18 @@ class VacuumControlCard extends Base {
             .join("\n")
         )}</div>`;
       this._mapData = null;
-      this._scroll.hidden = true;
       this._renderMapStats();
       this.shadowRoot.querySelector(".map-btn").hidden = true;
       return;
     }
     empty.hidden = true;
-    this._scroll.hidden = false;
     this._img.hidden = false;
     this._svg.style.display = "";
+    this.shadowRoot.querySelector(".map-btn").hidden = false;
     this._mapData = m;
     this._renderMapStats();
     if (this._img.getAttribute("src") !== m.picture) this._img.setAttribute("src", m.picture);
-    else {
-      this._drawOverlay();
-      this._follow();
-    }
+    else this._drawOverlay();
   }
 
   _renderTabs() {
@@ -749,12 +750,23 @@ class VacuumControlCard extends Base {
     const btn = (action, icon, label, cls = "") =>
       `<button data-action="${action}" class="${cls}"><ha-icon icon="${icon}"></ha-icon>${label}</button>`;
     const main = this._mainAction();
-    this.shadowRoot.querySelector(".controls").innerHTML = [
+    const showMapBtn = this._config.show_map && this._popupOnly;
+    const controls = this.shadowRoot.querySelector(".controls");
+    controls.classList.toggle("five", showMapBtn);
+    controls.innerHTML = [
       btn(main.action, main.icon, main.label, "main"),
+      showMapBtn ? btn("popup-open", "mdi:map-outline", "Map") : "",
       btn("stop", "mdi:stop", "Stop"),
       btn("dock", "mdi:home-import-outline", "Dock"),
       btn("locate", "mdi:map-marker-question", "Locate"),
     ].join("");
+    // The popup has its own main button so a selection can be cleaned without closing it.
+    const pa = this.shadowRoot.querySelector(".popup-actions");
+    if (pa) {
+      pa.innerHTML = `<button class="primary big" data-action="${main.action}"><ha-icon icon="${main.icon}"></ha-icon>${main.label}</button>
+        <button class="ghost" data-action="stop"><ha-icon icon="mdi:stop"></ha-icon>Stop</button>
+        <button class="ghost" data-action="dock"><ha-icon icon="mdi:home-import-outline"></ha-icon>Dock</button>`;
+    }
   }
 
   _renderStats() {
@@ -1032,7 +1044,6 @@ class VacuumControlCard extends Base {
         this._renderTabs();
         this._renderPanel();
         this._drawOverlay();
-        this._fitMap(); // edit mode shows the whole map
         break;
       case "room":
         this._toggleRoom(Number(v));
@@ -1053,10 +1064,11 @@ class VacuumControlCard extends Base {
           this._drawOverlay();
         }
         break;
-      case "expand":
-        this._expanded = !this._expanded;
-        this._userScrollAt = 0;
-        this._fitMap();
+      case "popup-open":
+        this._setPopup(true);
+        break;
+      case "popup-close":
+        this._setPopup(false);
         break;
       case "del-zone":
         this._zones.splice(Number(v), 1);
@@ -1157,8 +1169,19 @@ const SCHEMA = [
     type: "grid",
     name: "",
     schema: [
-      { name: "map_height", selector: { number: { min: 20, max: 100, step: 5, mode: "slider", unit_of_measurement: "%" } } },
-      { name: "follow_robot", selector: { boolean: {} } },
+      {
+        name: "map_display",
+        selector: {
+          select: {
+            mode: "dropdown",
+            options: [
+              { value: "inline", label: "On the card (scaled)" },
+              { value: "popup", label: "Popup only (Map button)" },
+            ],
+          },
+        },
+      },
+      { name: "map_size", selector: { number: { min: 20, max: 100, step: 5, mode: "slider", unit_of_measurement: "%" } } },
     ],
   },
   {
@@ -1176,8 +1199,8 @@ const LABELS = {
   entity: "Vacuum",
   map_entity: "Map camera (optional, found automatically)",
   title: "Title (optional)",
-  map_height: "Visible map height",
-  follow_robot: "Follow the robot",
+  map_display: "Map",
+  map_size: "Map size on the card",
   show_map: "Map",
   show_settings: "Cleaning settings",
   show_consumables: "Maintenance",
@@ -1185,7 +1208,7 @@ const LABELS = {
 
 class VacuumControlCardEditor extends Base {
   setConfig(config) {
-    this._config = { show_map: true, show_settings: true, show_consumables: true, map_height: 50, follow_robot: true, ...config };
+    this._config = { show_map: true, show_settings: true, show_consumables: true, map_display: "inline", map_size: 50, ...config };
     this._render();
   }
 

@@ -4,7 +4,7 @@ A Lovelace card for robot vacuums that run on the `dreame_vacuum` custom integra
 
 ## Features
 
-- **Live map** from the integration's map camera. The robot, charger and path are already drawn into that image. By default only half the map height is visible, and that window follows the robot (or the dock); a button expands it to the full map. Cleaned area and cleaning time sit on top of the map.
+- **Map** from the integration's map camera, with the robot, charger and path already drawn in. On the card the whole map is shown scaled to `map_size` % (default 50 %, so half the height); cleaned area and cleaning time sit on top of it. The expand button (or `map_display: popup`, which replaces the map with a **Map** button) opens it large in a popup with its own Clean / Stop / Dock buttons.
 - **Rooms:** tap rooms on the map or in the chip list (numbered in the order you pick them) and choose 1–3 passes. The main button then reads "Clean N rooms"; with nothing selected it cleans everything.
 - **Zone:** drag rectangles on the map (up to 5 by default); the main button cleans them.
 - **Go to:** tap a point; the main button sends the robot there.
@@ -45,8 +45,8 @@ show_map: true
 show_settings: true
 show_consumables: true
 max_zones: 5
-map_height: 50                     # visible part of the map, in % of its full height (100 = whole map)
-follow_robot: true                 # keep the robot in view in the compact map
+map_display: inline                # inline = scaled map on the card, popup = only a Map button
+map_size: 50                       # inline map size in % (50 = half the height)
 settings:                          # override which select entities appear
   - select.my_vacuum_suction_level
   - select.my_vacuum_cleaning_mode
@@ -72,3 +72,7 @@ The card is a single ES module with no build step. Unit tests cover the geometry
 node --check vacuum-control-card.js
 node --test
 ```
+
+## Updating
+
+Each version is a GitHub release. In HACS, open Vacuum Control Card and update (or **Redownload** and pick the newest version), then hard-refresh the browser (Ctrl+Shift+R; in the companion app: Settings → Companion app → Debugging → Reset frontend cache). The card shows its version in the bottom-right corner.

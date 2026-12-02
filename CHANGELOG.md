@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0 — 2026-12-02
+
+- Map is no longer cropped: on the card the whole map is scaled to `map_size` % (default 50 %, i.e. half the height). Robot-following and the scrolling window from 0.2.0 are removed.
+- Popup map: the expand button opens the map large, with the mode tabs and its own Clean / Stop / Dock buttons. `map_display: popup` hides the map on the card and adds a **Map** button instead.
+- The card shows its version in the corner, so you can tell whether the browser has the new file.
+- Published as GitHub releases from now on, so HACS shows updates.
+
 ## 0.2.0 — 2026-12-02
 
 - Compact map: shows `map_height` % (default 50) of the map and follows the robot (or the dock); a manual scroll pauses following for 15 s. An expand button shows the full map, and Edit mode always does.
