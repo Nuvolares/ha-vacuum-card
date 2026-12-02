@@ -4,15 +4,15 @@ A Lovelace card for robot vacuums that run on the `dreame_vacuum` custom integra
 
 ## Features
 
-- **Live map** from the integration's map camera. The robot, charger and path are already drawn into that image.
-- **Rooms:** tap rooms on the map or in the chip list (numbered in the order you pick them), choose 1–3 passes, then clean.
-- **Zone:** drag rectangles on the map (up to 5 by default), then clean them.
-- **Go to:** tap a point and send the robot there.
+- **Live map** from the integration's map camera. The robot, charger and path are already drawn into that image. By default only half the map height is visible, and that window follows the robot (or the dock); a button expands it to the full map. Cleaned area and cleaning time sit on top of the map.
+- **Rooms:** tap rooms on the map or in the chip list (numbered in the order you pick them) and choose 1–3 passes. The main button then reads "Clean N rooms"; with nothing selected it cleans everything.
+- **Zone:** drag rectangles on the map (up to 5 by default); the main button cleans them.
+- **Go to:** tap a point; the main button sends the robot there.
 - **Edit map:**
   - draw no-go zones, no-mop zones and virtual walls, erase them, then **Save zones**
   - rename a room, merge two rooms, or split a room by drawing a line across it
 - **Controls:** start/resume, pause, stop, dock, locate.
-- **Status:** state, current room, battery, error, cleaned area, cleaning time.
+- **Status:** state, current room, battery, and errors/warnings from the robot as a banner with the full description.
 - **Cleaning settings:** CleanGenius, cleaning mode, suction, mop humidity / wetness, water volume, route and selected map. Only the ones your model has are shown.
 - **Maintenance:** every consumable with percentage left and a reset button.
 
@@ -45,6 +45,8 @@ show_map: true
 show_settings: true
 show_consumables: true
 max_zones: 5
+map_height: 50                     # visible part of the map, in % of its full height (100 = whole map)
+follow_robot: true                 # keep the robot in view in the compact map
 settings:                          # override which select entities appear
   - select.my_vacuum_suction_level
   - select.my_vacuum_cleaning_mode

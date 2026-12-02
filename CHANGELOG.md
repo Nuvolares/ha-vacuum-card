@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.0 — 2026-12-02
+
+- Compact map: shows `map_height` % (default 50) of the map and follows the robot (or the dock); a manual scroll pauses following for 15 s. An expand button shows the full map, and Edit mode always does.
+- Cleaned area and cleaning time sit on top of the map instead of below the controls.
+- The main button runs the current selection ("Clean 2 rooms", "Clean 1 zone", "Go"); with nothing selected it is "Clean all". The separate Clean/Go buttons are gone, and the room/zone rows are now one line.
+- Robot errors and warnings show as a full-width banner with the integration's description, instead of a squeezed pill next to the title.
+- New editor options: visible map height, follow the robot.
+
 ## 0.1.1 — 2026-12-02
 
 - Map camera detection: picks `camera.<name>_map` even before it has calibration data, and falls back to the vacuum's own name when the entity isn't linked to a device.
