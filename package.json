@@ -1,0 +1,9 @@
+{
+  "name": "vacuum-control-card",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --check vacuum-control-card.js && node --test"
+  }
+}
