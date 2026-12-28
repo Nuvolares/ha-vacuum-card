@@ -93,6 +93,8 @@ test("the schedule goes back to the robot exactly as it came", () => {
   ];
   assert.equal(scheduleText(list), "1-1-11:00-1111111-1-0-32-331350033-0;3-0-13:00-1001000-1-0-16-331350049-1,4");
   assert.equal(dayText("1111111", false), "Every day");
-  assert.equal(dayText("1111100", false), "Weekdays");
+  assert.equal(dayText("0111110", false), "Weekdays");
+  assert.equal(dayText("1000001", false), "Weekend");
+  assert.equal(dayText("1001000", false), "Sun, Wed");
   assert.equal(dayText("0000000", true), "Once");
 });

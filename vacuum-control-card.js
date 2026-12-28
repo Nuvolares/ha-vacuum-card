@@ -5,7 +5,7 @@
  * the vacuum entity, select/sensor/button entities and the dreame_vacuum.* services.
  */
 
-const VERSION = "0.6.0";
+const VERSION = "0.6.1";
 /** From this width on (px) the controls sit left of the map instead of below it. */
 const SIDE_FROM = 860;
 
@@ -99,8 +99,8 @@ export function inRect(r, x, y) {
   return x >= Math.min(r[0], r[2]) && x <= Math.max(r[0], r[2]) && y >= Math.min(r[1], r[3]) && y <= Math.max(r[1], r[3]);
 }
 
-/** Weekday of each digit in the robot's "repeats" text. */
-export const SCHEDULE_DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+/** Weekday of each digit in the robot's "repeats" text: its week starts on Sunday (checked against the app). */
+export const SCHEDULE_DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 /** The robot keeps its schedule as one text; this builds it from the list the integration publishes. */
 export function scheduleText(list) {
@@ -116,7 +116,7 @@ export function dayText(repeats, once) {
   if (once || !on.length) return "Once";
   if (on.length === 7) return "Every day";
   const t = on.join(" ");
-  return t === "Mon Tue Wed Thu Fri" ? "Weekdays" : t === "Sat Sun" ? "Weekend" : on.join(", ");
+  return t === "Mon Tue Wed Thu Fri" ? "Weekdays" : t === "Sun Sat" ? "Weekend" : on.join(", ");
 }
 
 /** Smallest room bounding box that contains the point. */

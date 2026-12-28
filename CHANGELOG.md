@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.1 — 2026-12-28
+
+- Fixed: the schedule showed every weekday one day late. The robot's week starts on Sunday.
+
 ## 0.6.0 — 2026-12-28
 
 - New section "Schedule": shows the times stored on the robot (the same list as in its app), switches them on and off, changes time and days, adds and deletes them. New times clean the same way as an existing one. Option `show_schedule`.
