@@ -14,6 +14,8 @@ import {
   scheduleText,
   dayText,
   jobKind,
+  readJob,
+  writeJob,
 } from "../vacuum-control-card.js";
 
 // Calibration as the integration publishes it: vacuum (0,0),(1000,0),(0,1000) -> image pixels.
@@ -100,8 +102,14 @@ test("the schedule goes back to the robot exactly as it came", () => {
   assert.equal(dayText("0000000", true), "Once");
 });
 
-test("only known cleaning codes get a label", () => {
-  assert.equal(jobKind({ suction_level: 32, water_volume: 331350033 }), "Vacuum · Turbo");
-  assert.equal(jobKind({ suction_level: 16, water_volume: 331350049 }), "Vacuum + mop · Max");
-  assert.equal(jobKind({ suction_level: 32, water_volume: 331350049 }), "");
+test("mode, suction and wetness as the robot's app stores them", () => {
+  const j = (suction_level, water_volume) => ({ suction_level, water_volume });
+  assert.equal(jobKind(j(16, 0x10c00011)), "Vacuum · Quiet");
+  assert.equal(jobKind(j(16, 0x11c00011)), "Vacuum · Standard");
+  assert.equal(jobKind(j(32, 0x13c00011)), "Vacuum · Max");
+  assert.equal(jobKind(j(16, 0x13c00031)), "Mop");
+  assert.deepEqual(readJob(j(1, 0x13c00021)), { mode: 2, suction: 3, wet: 1 });
+  assert.equal(jobKind(j(2, 3)), ""); // a robot that stores plain levels
+  assert.deepEqual(writeJob(j(16, 0x10c00011), { mode: 2, suction: 3, wet: 32 }), j(32, 0x13c00021));
+  assert.deepEqual(writeJob(j(32, 0x13c00014), readJob(j(32, 0x13c00014))), j(32, 0x13c00014)); // unknown bits stay
 });

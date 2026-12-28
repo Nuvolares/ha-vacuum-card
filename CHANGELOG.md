@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.0 — 2026-12-28
+
+- Schedule: choose vacuum, mop or both, the suction and the mop wetness for each time.
+- Suction names are those of the app: Quiet, Standard, Intense, Max.
+
 ## 0.6.2 — 2026-12-28
 
 - The schedule says what each time does (vacuum, mop, suction) for the settings whose code on the robot is known.

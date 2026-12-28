@@ -5,7 +5,7 @@
  * the vacuum entity, select/sensor/button entities and the dreame_vacuum.* services.
  */
 
-const VERSION = "0.6.2";
+const VERSION = "0.7.0";
 /** From this width on (px) the controls sit left of the map instead of below it. */
 const SIDE_FROM = 860;
 
@@ -111,15 +111,26 @@ export function scheduleText(list) {
     .join(";");
 }
 
+export const JOB_MODES = { 1: "Vacuum", 2: "Vacuum + mop", 3: "Mop" };
+export const JOB_SUCTION = ["Quiet", "Standard", "Intense", "Max"];
+
 /**
- * What a time does. The robot packs mode, suction and wetness into two undocumented numbers, so only pairs that were
- * compared with the robot's app are listed; any other pair gets no label instead of a guess.
+ * What a time does. Found by comparing times made in the robot's app: the integration's "suction_level" is really the
+ * mop wetness (1-32), and "water_volume" holds suction in bits 24-25 and the mode in bits 4-6. Everything else in
+ * there is unknown and stays as it is. Robots that store something else get null: no label, nothing to change.
  */
-const JOB_KINDS = {
-  "32-331350033": "Vacuum · Turbo",
-  "16-331350049": "Vacuum + mop · Max",
-};
-export const jobKind = (job) => JOB_KINDS[`${job.suction_level}-${job.water_volume}`] || "";
+export function readJob(job) {
+  const w = Number(job.water_volume);
+  if (!Number.isInteger(w) || w >>> 28 !== 1 || !JOB_MODES[(w >> 4) & 7]) return null;
+  return { mode: (w >> 4) & 7, suction: (w >> 24) & 3, wet: Math.max(1, Math.min(32, Number(job.suction_level) || 16)) };
+}
+export function writeJob(job, { mode, suction, wet }) {
+  return { ...job, suction_level: mode === 1 ? job.suction_level : wet, water_volume: (job.water_volume & ~0x03000070) | (suction << 24) | (mode << 4) };
+}
+export function jobKind(job) {
+  const k = readJob(job);
+  return !k ? "" : k.mode === 3 ? JOB_MODES[3] : `${JOB_MODES[k.mode]} · ${JOB_SUCTION[k.suction]}`;
+}
 
 export function dayText(repeats, once) {
   const on = SCHEDULE_DAYS.filter((_, i) => repeats[i] === "1");
@@ -330,6 +341,11 @@ details[open] summary::after { transform: rotate(90deg); }
 .sw.on { background: var(--primary-color); } .sw.on i { transform: translateX(18px); }
 .job-edit { display: flex; flex-direction: column; gap: 10px; padding: 10px 12px; border-radius: 12px; background: var(--secondary-background-color); }
 .job-edit input, .job-edit select { max-width: 100%; font: inherit; padding: 6px 10px; border-radius: 10px; border: 1px solid var(--divider-color); background: var(--card-background-color, #fff); color: var(--primary-text-color); }
+.job-edit .pick { display: flex; gap: 4px; }
+.job-edit .pick .chip { flex: 1; padding: 6px 2px; font-size: .78rem; white-space: nowrap; }
+.job-edit .pick + .hint { margin-bottom: -6px; }
+.job-edit .wet { display: flex; align-items: center; gap: 8px; }
+.job-edit .wet input { flex: 1; min-width: 0; padding: 0; accent-color: var(--primary-color); }
 .job-edit .days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
 .job-edit .days .chip { padding: 6px 0; font-size: .78rem; }
 .cons { display: flex; flex-direction: column; gap: 8px; padding: 6px 0; }
@@ -645,7 +661,7 @@ class VacuumControlCard extends Base {
     const room = parseFloat(getComputedStyle(card).minHeight) - 12;
     for (const d of parts) {
       d.open = true;
-      if (last.offsetTop + last.offsetHeight > room) d.open = false;
+      if (!d.classList.contains("schedule") && last.offsetTop + last.offsetHeight > room) d.open = false; // the schedule always shows
     }
   }
 
@@ -954,14 +970,16 @@ class VacuumControlCard extends Base {
     this._jobKey = key;
     const d = this._job;
     const edit = () => {
-      const like = jobs.length > 1 && !d.id
-        ? `<div class="row"><span class="hint">Clean the same way as</span><select data-job="like">${jobs.map((j) => `<option value="${j.id}" ${j.id === d.like ? "selected" : ""}>${esc(this._clock(j.time))} · ${esc(this._whatOf(j))}</option>`).join("")}</select></div>`
-        : "";
+      const pick = (name, list) => `<div class="pick">${list.map(([v, t]) => `<button class="chip ${d.kind[name] === v ? "on" : ""}" data-action="job-set" data-v="${name}:${v}">${t}</button>`).join("")}</div>`;
+      const kind = !d.kind
+        ? ""
+        : `${pick("mode", Object.entries(JOB_MODES).map(([v, t]) => [Number(v), t]))}
+        ${d.kind.mode === 3 ? "" : `<div class="hint">Suction</div>${pick("suction", JOB_SUCTION.map((t, i) => [i, t]))}`}
+        ${d.kind.mode === 1 ? "" : `<label class="wet"><span class="hint">Mop: dry</span><input type="range" min="1" max="32" value="${d.kind.wet}" data-job="wet" aria-label="Mop wetness"><span class="hint">wet</span></label>`}`;
       return `<div class="job-edit">
         <div class="row"><input type="time" data-job="time" aria-label="Time" value="${esc(d.time)}"><span class="hint">${d.repeats.includes("1") ? esc(dayText(d.repeats)) : "Once, at the next time"}</span></div>
-        ${d.id ? `<div class="hint">${esc(this._whatOf(jobs.find((j) => j.id === d.id) || {}))}</div>` : ""}
         <div class="days">${SCHEDULE_DAYS.map((n, i) => `<button class="chip ${d.repeats[i] === "1" ? "on" : ""}" data-action="job-day" data-v="${i}">${n}</button>`).join("")}</div>
-        ${like}
+        ${kind}
         <div class="row"><button class="primary" data-action="job-save">Save</button><button class="ghost" data-action="job-cancel">Cancel</button><span class="grow"></span>
           ${d.id ? `<button class="ghost" data-action="job-delete" title="Delete"><ha-icon icon="mdi:delete-outline"></ha-icon></button>` : ""}</div></div>`;
     };
@@ -993,23 +1011,28 @@ class VacuumControlCard extends Base {
     this._userToggled = true; // keep the section open while it is used
     if (action === "job-edit") {
       const j = jobs.find((x) => String(x.id) === v);
-      if (j) this._job = { id: j.id, time: j.time, repeats: j.repeats };
+      if (j) this._job = { id: j.id, time: j.time, repeats: j.repeats, kind: readJob(j) };
     } else if (action === "job-add") {
-      this._job = { id: 0, time: "09:00", repeats: "1111111", like: jobs[0].id };
+      const like = jobs.find((j) => !j.options?.length) || jobs[0];
+      this._job = { id: 0, time: "09:00", repeats: "1111111", like: like.id, kind: readJob(like) };
     } else if (action === "job-cancel") {
       this._job = null;
     } else if (action === "job-day" && d) {
       const i = Number(v);
       d.repeats = d.repeats.slice(0, i) + (d.repeats[i] === "1" ? "0" : "1") + d.repeats.slice(i + 1);
+    } else if (action === "job-set" && d?.kind) {
+      const [name, n] = v.split(":");
+      d.kind[name] = Number(n);
     } else if (action === "job-toggle") {
       await this._saveJobs((l) => l.map((j) => (String(j.id) === v ? { ...j, enabled: !j.enabled } : j)), "Schedule sent to the robot.");
     } else if (action === "job-save" && d) {
       if (!/^\d\d:\d\d$/.test(d.time)) return this._toast("Please enter a time.", true);
       const set = { time: d.time, repeats: d.repeats, once: !d.repeats.includes("1") };
+      const done = (j) => (d.kind && readJob(j) ? writeJob({ ...j, ...set }, d.kind) : { ...j, ...set });
       const saved = await this._saveJobs((l) => {
-        if (d.id) return l.map((j) => (j.id === d.id ? { ...j, ...set } : j));
+        if (d.id) return l.map((j) => (j.id === d.id ? done(j) : j));
         const like = l.find((j) => j.id === d.like) || l[0];
-        return [...l, { ...like, ...set, id: Math.max(...l.map((j) => j.id)) + 1, enabled: true, invalid: false }];
+        return [...l, { ...done(like), options: null, id: Math.max(...l.map((j) => j.id)) + 1, enabled: true, invalid: false }];
       }, "Schedule sent to the robot.");
       if (saved) this._job = null;
     } else if (action === "job-delete" && d) {
@@ -1260,7 +1283,8 @@ class VacuumControlCard extends Base {
   _onChange(ev) {
     const field = ev.target.dataset?.job;
     if (field && this._job) {
-      this._job[field] = field === "like" ? Number(ev.target.value) : ev.target.value.slice(0, 5);
+      if (field === "wet") this._job.kind.wet = Number(ev.target.value);
+      else this._job[field] = ev.target.value.slice(0, 5);
       return;
     }
     const sel = ev.target.closest?.("select[data-entity]");
@@ -1386,6 +1410,7 @@ class VacuumControlCard extends Base {
       case "job-add":
       case "job-cancel":
       case "job-day":
+      case "job-set":
       case "job-toggle":
       case "job-save":
       case "job-delete":
