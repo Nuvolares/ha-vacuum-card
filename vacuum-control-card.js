@@ -5,7 +5,7 @@
  * the vacuum entity, select/sensor/button entities and the dreame_vacuum.* services.
  */
 
-const VERSION = "0.5.0";
+const VERSION = "0.5.1";
 /** From this width on (px) the controls sit left of the map instead of below it. */
 const SIDE_FROM = 860;
 
@@ -548,7 +548,7 @@ class VacuumControlCard extends Base {
     root.addEventListener("change", (e) => this._onChange(e));
     this._built = true;
     this._userToggled = this._openWatched = false;
-    this._openKey = null;
+    this._openKey = this._openNext = null;
     this._watchWidth();
     this._update();
   }
@@ -576,8 +576,20 @@ class VacuumControlCard extends Base {
     const side = card.classList.contains("side");
     const body = card.querySelectorAll(".chip, .setting, .con").length;
     const key = [side, innerWidth, innerHeight, this._mode, body].join();
-    if (key === this._openKey) return;
-    this._openKey = key;
+    if (key === this._openKey || (key === this._openNext && this._openTimer)) return;
+    this._openNext = key;
+    // wait until the page has settled: right after loading, widths and heights still move
+    clearTimeout(this._openTimer);
+    this._openTimer = setTimeout(() => {
+      this._openTimer = 0;
+      if (!this._userToggled && card === this._card && last.offsetHeight) {
+        this._openKey = key;
+        this._openParts(card, last, side);
+      }
+    }, 300);
+  }
+
+  _openParts(card, last, side) {
     const parts = [...card.querySelectorAll("details")];
     if (!this._openWatched) {
       this._openWatched = true;
@@ -585,8 +597,7 @@ class VacuumControlCard extends Base {
     }
     for (const d of parts) d.open = false;
     if (!side) return;
-    // a dashboard may shrink the card with css zoom; vh heights do not shrink with it
-    const room = parseFloat(getComputedStyle(card).minHeight) * (card.currentCSSZoom || 1) - 12;
+    const room = parseFloat(getComputedStyle(card).minHeight) - 12;
     for (const d of parts) {
       d.open = true;
       if (last.offsetTop + last.offsetHeight > room) d.open = false;
@@ -677,6 +688,8 @@ class VacuumControlCard extends Base {
 
   disconnectedCallback() {
     this._ro?.disconnect();
+    clearTimeout(this._openTimer);
+    this._openTimer = 0;
     if (this._popupOpen) this._setPopup(false);
   }
 

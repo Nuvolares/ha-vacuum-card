@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.1 — 2026-12-28
+
+- Fixed: settings and maintenance could open although there was no room for them.
+
 ## 0.5.0 — 2026-12-28
 
 - With enough room (860 px and more) the controls sit on the left and the map fills the right side; all rooms are visible at once. Narrower cards look the same as before. Option `layout`: `auto`, `stacked` or `side`; `height` sets how tall the side-by-side card is.
