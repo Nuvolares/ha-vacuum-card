@@ -5,7 +5,7 @@
  * the vacuum entity, select/sensor/button entities and the dreame_vacuum.* services.
  */
 
-const VERSION = "0.6.1";
+const VERSION = "0.6.2";
 /** From this width on (px) the controls sit left of the map instead of below it. */
 const SIDE_FROM = 860;
 
@@ -110,6 +110,16 @@ export function scheduleText(list) {
     )
     .join(";");
 }
+
+/**
+ * What a time does. The robot packs mode, suction and wetness into two undocumented numbers, so only pairs that were
+ * compared with the robot's app are listed; any other pair gets no label instead of a guess.
+ */
+const JOB_KINDS = {
+  "32-331350033": "Vacuum · Turbo",
+  "16-331350049": "Vacuum + mop · Max",
+};
+export const jobKind = (job) => JOB_KINDS[`${job.suction_level}-${job.water_volume}`] || "";
 
 export function dayText(repeats, once) {
   const on = SCHEDULE_DAYS.filter((_, i) => repeats[i] === "1");
@@ -319,7 +329,7 @@ details[open] summary::after { transform: rotate(90deg); }
 .sw i { width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: transform .15s; }
 .sw.on { background: var(--primary-color); } .sw.on i { transform: translateX(18px); }
 .job-edit { display: flex; flex-direction: column; gap: 10px; padding: 10px 12px; border-radius: 12px; background: var(--secondary-background-color); }
-.job-edit input, .job-edit select { font: inherit; padding: 6px 10px; border-radius: 10px; border: 1px solid var(--divider-color); background: var(--card-background-color, #fff); color: var(--primary-text-color); }
+.job-edit input, .job-edit select { max-width: 100%; font: inherit; padding: 6px 10px; border-radius: 10px; border: 1px solid var(--divider-color); background: var(--card-background-color, #fff); color: var(--primary-text-color); }
 .job-edit .days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
 .job-edit .days .chip { padding: 6px 0; font-size: .78rem; }
 .cons { display: flex; flex-direction: column; gap: 8px; padding: 6px 0; }
@@ -926,6 +936,12 @@ class VacuumControlCard extends Base {
     return names.every(Boolean) ? names.join(", ") : `${names.length} rooms`;
   }
 
+  /** "Vacuum + mop · Max", plus the rooms when it isn't the whole floor. */
+  _whatOf(job) {
+    const kind = jobKind(job);
+    return kind && !job.options?.length ? kind : [kind, this._roomsOf(job)].filter(Boolean).join(" · ");
+  }
+
   _renderSchedule(force = false) {
     const box = this.shadowRoot.querySelector("details.schedule");
     if (!box) return;
@@ -939,10 +955,11 @@ class VacuumControlCard extends Base {
     const d = this._job;
     const edit = () => {
       const like = jobs.length > 1 && !d.id
-        ? `<div class="row"><span class="hint">Clean the same way as</span><select data-job="like">${jobs.map((j) => `<option value="${j.id}" ${j.id === d.like ? "selected" : ""}>${esc(this._clock(j.time))} · ${esc(this._roomsOf(j))}</option>`).join("")}</select></div>`
+        ? `<div class="row"><span class="hint">Clean the same way as</span><select data-job="like">${jobs.map((j) => `<option value="${j.id}" ${j.id === d.like ? "selected" : ""}>${esc(this._clock(j.time))} · ${esc(this._whatOf(j))}</option>`).join("")}</select></div>`
         : "";
       return `<div class="job-edit">
         <div class="row"><input type="time" data-job="time" aria-label="Time" value="${esc(d.time)}"><span class="hint">${d.repeats.includes("1") ? esc(dayText(d.repeats)) : "Once, at the next time"}</span></div>
+        ${d.id ? `<div class="hint">${esc(this._whatOf(jobs.find((j) => j.id === d.id) || {}))}</div>` : ""}
         <div class="days">${SCHEDULE_DAYS.map((n, i) => `<button class="chip ${d.repeats[i] === "1" ? "on" : ""}" data-action="job-day" data-v="${i}">${n}</button>`).join("")}</div>
         ${like}
         <div class="row"><button class="primary" data-action="job-save">Save</button><button class="ghost" data-action="job-cancel">Cancel</button><span class="grow"></span>
@@ -953,7 +970,7 @@ class VacuumControlCard extends Base {
         .map((j) =>
           d?.id === j.id
             ? edit()
-            : `<div class="job ${j.enabled ? "" : "off"}"><button class="what" data-action="job-edit" data-v="${j.id}"><b>${esc(this._clock(j.time))}</b><span>${esc(dayText(j.repeats, j.once))} · ${esc(this._roomsOf(j))}</span></button>
+            : `<div class="job ${j.enabled ? "" : "off"}"><button class="what" data-action="job-edit" data-v="${j.id}"><b>${esc(this._clock(j.time))}</b><span>${esc(dayText(j.repeats, j.once))} · ${esc(this._whatOf(j))}</span></button>
               <button class="sw ${j.enabled ? "on" : ""}" role="switch" aria-checked="${j.enabled}" aria-label="${esc(this._clock(j.time))}" data-action="job-toggle" data-v="${j.id}" ${this._jobBusy ? "disabled" : ""}><i></i></button></div>`
         )
         .join("") +

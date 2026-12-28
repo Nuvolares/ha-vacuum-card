@@ -13,6 +13,7 @@ import {
   sideBySide,
   scheduleText,
   dayText,
+  jobKind,
 } from "../vacuum-control-card.js";
 
 // Calibration as the integration publishes it: vacuum (0,0),(1000,0),(0,1000) -> image pixels.
@@ -97,4 +98,10 @@ test("the schedule goes back to the robot exactly as it came", () => {
   assert.equal(dayText("1000001", false), "Weekend");
   assert.equal(dayText("1001000", false), "Sun, Wed");
   assert.equal(dayText("0000000", true), "Once");
+});
+
+test("only known cleaning codes get a label", () => {
+  assert.equal(jobKind({ suction_level: 32, water_volume: 331350033 }), "Vacuum · Turbo");
+  assert.equal(jobKind({ suction_level: 16, water_volume: 331350049 }), "Vacuum + mop · Max");
+  assert.equal(jobKind({ suction_level: 32, water_volume: 331350049 }), "");
 });

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.2 — 2026-12-28
+
+- The schedule says what each time does (vacuum, mop, suction) for the settings whose code on the robot is known.
+
 ## 0.6.1 — 2026-12-28
 
 - Fixed: the schedule showed every weekday one day late. The robot's week starts on Sunday.
