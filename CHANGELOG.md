@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.0 — 2026-12-28
+
+- New section "Schedule": shows the times stored on the robot (the same list as in its app), switches them on and off, changes time and days, adds and deletes them. New times clean the same way as an existing one. Option `show_schedule`.
+
 ## 0.5.1 — 2026-12-28
 
 - Fixed: settings and maintenance could open although there was no room for them.

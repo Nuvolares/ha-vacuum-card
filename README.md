@@ -42,6 +42,7 @@ entity: vacuum.my_vacuum
 title: Downstairs
 map_entity: camera.my_vacuum_map   # found automatically from the same device
 show_map: true
+show_schedule: true                # the robot's own schedule, shared with its app
 show_settings: true
 show_consumables: true
 max_zones: 5

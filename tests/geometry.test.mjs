@@ -11,6 +11,8 @@ import {
   normRect,
   distToSegment,
   sideBySide,
+  scheduleText,
+  dayText,
 } from "../vacuum-control-card.js";
 
 // Calibration as the integration publishes it: vacuum (0,0),(1000,0),(0,1000) -> image pixels.
@@ -82,4 +84,15 @@ test("controls sit beside the map only when there is room", () => {
   assert.equal(sideBySide({ ...c, layout: "side" }, 380), false);
   assert.equal(sideBySide({ ...c, map_display: "popup" }, 1200), false);
   assert.equal(sideBySide({ ...c, show_map: false }, 1200), false);
+});
+
+test("the schedule goes back to the robot exactly as it came", () => {
+  const list = [
+    { id: 1, enabled: true, invalid: false, time: "11:00", repeats: "1111111", once: false, map_id: "0", suction_level: 32, water_volume: 331350033, options: null },
+    { id: 3, enabled: false, invalid: false, time: "13:00", repeats: "1001000", once: false, map_id: "0", suction_level: 16, water_volume: 331350049, options: ["1", "4"] },
+  ];
+  assert.equal(scheduleText(list), "1-1-11:00-1111111-1-0-32-331350033-0;3-0-13:00-1001000-1-0-16-331350049-1,4");
+  assert.equal(dayText("1111111", false), "Every day");
+  assert.equal(dayText("1111100", false), "Weekdays");
+  assert.equal(dayText("0000000", true), "Once");
 });

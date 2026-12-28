@@ -5,7 +5,7 @@
  * the vacuum entity, select/sensor/button entities and the dreame_vacuum.* services.
  */
 
-const VERSION = "0.5.1";
+const VERSION = "0.6.0";
 /** From this width on (px) the controls sit left of the map instead of below it. */
 const SIDE_FROM = 860;
 
@@ -97,6 +97,26 @@ export function wallToLine(w) {
 
 export function inRect(r, x, y) {
   return x >= Math.min(r[0], r[2]) && x <= Math.max(r[0], r[2]) && y >= Math.min(r[1], r[3]) && y <= Math.max(r[1], r[3]);
+}
+
+/** Weekday of each digit in the robot's "repeats" text. */
+export const SCHEDULE_DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+/** The robot keeps its schedule as one text; this builds it from the list the integration publishes. */
+export function scheduleText(list) {
+  return list
+    .map((s) =>
+      [s.id, s.invalid ? 3 : s.enabled ? 1 : 0, s.time, s.repeats, s.once ? 0 : 1, s.map_id, s.suction_level, s.water_volume, s.options?.length ? s.options.join(",") : 0].join("-")
+    )
+    .join(";");
+}
+
+export function dayText(repeats, once) {
+  const on = SCHEDULE_DAYS.filter((_, i) => repeats[i] === "1");
+  if (once || !on.length) return "Once";
+  if (on.length === 7) return "Every day";
+  const t = on.join(" ");
+  return t === "Mon Tue Wed Thu Fri" ? "Weekdays" : t === "Sat Sun" ? "Weekend" : on.join(", ");
 }
 
 /** Smallest room bounding box that contains the point. */
@@ -289,6 +309,19 @@ details[open] summary::after { transform: rotate(90deg); }
 .setting label { display: block; color: var(--secondary-text-color); font-size: .75rem; margin-bottom: 3px; }
 .setting select { width: 100%; font: inherit; padding: 7px 8px; border-radius: 10px; border: 1px solid var(--divider-color);
   background: var(--card-background-color, #fff); color: var(--primary-text-color); }
+.sched { display: flex; flex-direction: column; gap: 6px; padding: 6px 0; }
+.job { display: flex; align-items: center; gap: 12px; padding: 6px 6px 6px 12px; border-radius: 12px; background: var(--secondary-background-color); }
+.job .what { flex: 1; display: flex; align-items: baseline; justify-content: flex-start; gap: 10px; padding: 4px 0; min-width: 0; text-align: left; }
+.job .what b { white-space: nowrap; font-size: 1.05rem; font-weight: 600; }
+.job .what span { color: var(--secondary-text-color); font-size: .82rem; }
+.job.off .what { opacity: .55; }
+.sw { width: 42px; height: 24px; padding: 3px; border-radius: 999px; background: var(--divider-color); justify-content: flex-start; flex: none; }
+.sw i { width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: transform .15s; }
+.sw.on { background: var(--primary-color); } .sw.on i { transform: translateX(18px); }
+.job-edit { display: flex; flex-direction: column; gap: 10px; padding: 10px 12px; border-radius: 12px; background: var(--secondary-background-color); }
+.job-edit input, .job-edit select { font: inherit; padding: 6px 10px; border-radius: 10px; border: 1px solid var(--divider-color); background: var(--card-background-color, #fff); color: var(--primary-text-color); }
+.job-edit .days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.job-edit .days .chip { padding: 6px 0; font-size: .78rem; }
 .cons { display: flex; flex-direction: column; gap: 8px; padding: 6px 0; }
 .con { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; align-items: center; }
 .con .bar { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: var(--divider-color); overflow: hidden; }
@@ -331,6 +364,7 @@ class VacuumControlCard extends Base {
     if (!config || !config.entity) throw new Error("Set 'entity' to your vacuum entity");
     this._config = {
       show_map: true,
+      show_schedule: true,
       show_settings: true,
       show_consumables: true,
       max_zones: 5,
@@ -514,6 +548,7 @@ class VacuumControlCard extends Base {
         <div class="toast" hidden></div>
         <div class="controls"></div>
         ${this._config.show_map ? "" : `<div class="stats"></div>`}
+        ${this._config.show_schedule ? `<details class="schedule" hidden><summary><ha-icon icon="mdi:calendar-clock"></ha-icon>Schedule</summary><div class="sched"></div></details>` : ""}
         ${this._config.show_settings ? `<details class="settings"><summary><ha-icon icon="mdi:tune-variant"></ha-icon>Cleaning settings</summary><div class="settings-body"></div></details>` : ""}
         ${this._config.show_consumables ? `<details class="consumables"><summary><ha-icon icon="mdi:wrench-clock"></ha-icon>Maintenance</summary><div class="cons"></div></details>` : ""}
         <div class="ver">v${VERSION}</div>
@@ -574,7 +609,7 @@ class VacuumControlCard extends Base {
     const last = card?.querySelector(".ver");
     if (this._userToggled || !last?.offsetHeight) return; // not laid out yet: the resize observer calls again
     const side = card.classList.contains("side");
-    const body = card.querySelectorAll(".chip, .setting, .con").length;
+    const body = card.querySelectorAll(".chip, .setting, .con, .job").length;
     const key = [side, innerWidth, innerHeight, this._mode, body].join();
     if (key === this._openKey || (key === this._openNext && this._openTimer)) return;
     this._openNext = key;
@@ -590,7 +625,7 @@ class VacuumControlCard extends Base {
   }
 
   _openParts(card, last, side) {
-    const parts = [...card.querySelectorAll("details")];
+    const parts = [...card.querySelectorAll("details:not([hidden])")];
     if (!this._openWatched) {
       this._openWatched = true;
       for (const d of parts) d.querySelector("summary").addEventListener("click", () => (this._userToggled = true));
@@ -626,6 +661,7 @@ class VacuumControlCard extends Base {
     this._renderAlert();
     this._renderControls();
     this._renderStats();
+    if (this._config.show_schedule) this._renderSchedule();
     if (this._config.show_settings) this._renderSettings();
     if (this._config.show_consumables) this._renderConsumables();
     this._openWhereRoom();
@@ -870,6 +906,102 @@ class VacuumControlCard extends Base {
     el.hidden = !html;
   }
 
+  /* The schedule lives on the robot: changes made here show up in its app and the other way round. */
+  _jobs() {
+    const s = this._vac?.attributes.schedule;
+    return Array.isArray(s) ? s : [];
+  }
+
+  /** 13:00 or 1:00 PM, as set in the user's Home Assistant profile. */
+  _clock(time) {
+    const f = this._hass.locale?.time_format;
+    const lang = f === "system" ? undefined : this._hass.locale?.language;
+    const [h, m] = String(time).split(":").map(Number);
+    return new Date(2000, 0, 1, h, m).toLocaleTimeString(lang, { hour: "numeric", minute: "2-digit", ...(f === "12" || f === "24" ? { hour12: f === "12" } : {}) });
+  }
+
+  _roomsOf(job) {
+    if (!job.options?.length) return "All rooms";
+    const names = job.options.map((id) => this._mapData?.rooms.find((r) => String(r.id) === String(id))?.label);
+    return names.every(Boolean) ? names.join(", ") : `${names.length} rooms`;
+  }
+
+  _renderSchedule(force = false) {
+    const box = this.shadowRoot.querySelector("details.schedule");
+    if (!box) return;
+    // robots without a readable schedule: nothing to show
+    box.hidden = !Array.isArray(this._vac.attributes.schedule);
+    if (box.hidden) return;
+    const jobs = this._jobs();
+    const key = JSON.stringify([jobs, this._mapData?.rooms.length, this._jobBusy]);
+    if (!force && (this._job || key === this._jobKey)) return; // keep what is being typed
+    this._jobKey = key;
+    const d = this._job;
+    const edit = () => {
+      const like = jobs.length > 1 && !d.id
+        ? `<div class="row"><span class="hint">Clean the same way as</span><select data-job="like">${jobs.map((j) => `<option value="${j.id}" ${j.id === d.like ? "selected" : ""}>${esc(this._clock(j.time))} · ${esc(this._roomsOf(j))}</option>`).join("")}</select></div>`
+        : "";
+      return `<div class="job-edit">
+        <div class="row"><input type="time" data-job="time" aria-label="Time" value="${esc(d.time)}"><span class="hint">${d.repeats.includes("1") ? esc(dayText(d.repeats)) : "Once, at the next time"}</span></div>
+        <div class="days">${SCHEDULE_DAYS.map((n, i) => `<button class="chip ${d.repeats[i] === "1" ? "on" : ""}" data-action="job-day" data-v="${i}">${n}</button>`).join("")}</div>
+        ${like}
+        <div class="row"><button class="primary" data-action="job-save">Save</button><button class="ghost" data-action="job-cancel">Cancel</button><span class="grow"></span>
+          ${d.id ? `<button class="ghost" data-action="job-delete" title="Delete"><ha-icon icon="mdi:delete-outline"></ha-icon></button>` : ""}</div></div>`;
+    };
+    box.querySelector(".sched").innerHTML =
+      jobs
+        .map((j) =>
+          d?.id === j.id
+            ? edit()
+            : `<div class="job ${j.enabled ? "" : "off"}"><button class="what" data-action="job-edit" data-v="${j.id}"><b>${esc(this._clock(j.time))}</b><span>${esc(dayText(j.repeats, j.once))} · ${esc(this._roomsOf(j))}</span></button>
+              <button class="sw ${j.enabled ? "on" : ""}" role="switch" aria-checked="${j.enabled}" aria-label="${esc(this._clock(j.time))}" data-action="job-toggle" data-v="${j.id}" ${this._jobBusy ? "disabled" : ""}><i></i></button></div>`
+        )
+        .join("") +
+      (d && !d.id ? edit() : jobs.length ? `<div class="row"><button class="ghost" data-action="job-add"><ha-icon icon="mdi:plus"></ha-icon>Add time</button></div>` : `<div class="hint">Nothing planned. Create the first time in the robot's app; after that it can be changed and copied here.</div>`);
+  }
+
+  /** Always changes the newest list the robot reported, so nothing set in the app gets lost. */
+  async _saveJobs(change, ok) {
+    if (this._jobBusy) return false;
+    this._jobBusy = true;
+    const next = change(this._jobs().map((j) => ({ ...j })));
+    const done = await this._call(DOMAIN, "vacuum_set_property", { key: "SCHEDULE", value: scheduleText(next) }, ok);
+    this._jobBusy = false;
+    return done;
+  }
+
+  async _jobAction(action, v) {
+    const jobs = this._jobs();
+    const d = this._job;
+    this._userToggled = true; // keep the section open while it is used
+    if (action === "job-edit") {
+      const j = jobs.find((x) => String(x.id) === v);
+      if (j) this._job = { id: j.id, time: j.time, repeats: j.repeats };
+    } else if (action === "job-add") {
+      this._job = { id: 0, time: "09:00", repeats: "1111111", like: jobs[0].id };
+    } else if (action === "job-cancel") {
+      this._job = null;
+    } else if (action === "job-day" && d) {
+      const i = Number(v);
+      d.repeats = d.repeats.slice(0, i) + (d.repeats[i] === "1" ? "0" : "1") + d.repeats.slice(i + 1);
+    } else if (action === "job-toggle") {
+      await this._saveJobs((l) => l.map((j) => (String(j.id) === v ? { ...j, enabled: !j.enabled } : j)), "Schedule sent to the robot.");
+    } else if (action === "job-save" && d) {
+      if (!/^\d\d:\d\d$/.test(d.time)) return this._toast("Please enter a time.", true);
+      const set = { time: d.time, repeats: d.repeats, once: !d.repeats.includes("1") };
+      const saved = await this._saveJobs((l) => {
+        if (d.id) return l.map((j) => (j.id === d.id ? { ...j, ...set } : j));
+        const like = l.find((j) => j.id === d.like) || l[0];
+        return [...l, { ...like, ...set, id: Math.max(...l.map((j) => j.id)) + 1, enabled: true, invalid: false }];
+      }, "Schedule sent to the robot.");
+      if (saved) this._job = null;
+    } else if (action === "job-delete" && d) {
+      if (!confirm(`Delete the cleaning at ${this._clock(d.time)}?`)) return;
+      if (await this._call(DOMAIN, "vacuum_call_action", { key: "delete_scheduled_task", value: String(d.id) }, "Deleted.")) this._job = null;
+    }
+    this._renderSchedule(true);
+  }
+
   _renderSettings() {
     const body = this.shadowRoot.querySelector(".settings-body");
     if (this.shadowRoot.activeElement?.tagName === "SELECT") return; // don't close an open dropdown
@@ -1109,6 +1241,11 @@ class VacuumControlCard extends Base {
   }
 
   _onChange(ev) {
+    const field = ev.target.dataset?.job;
+    if (field && this._job) {
+      this._job[field] = field === "like" ? Number(ev.target.value) : ev.target.value.slice(0, 5);
+      return;
+    }
     const sel = ev.target.closest?.("select[data-entity]");
     if (!sel) return;
     this._hass.callService("select", "select_option", { entity_id: sel.dataset.entity, option: sel.value }).catch((err) => this._toast(err.message, true));
@@ -1228,6 +1365,15 @@ class VacuumControlCard extends Base {
       case "dock":
         await this._call("vacuum", "return_to_base");
         break;
+      case "job-edit":
+      case "job-add":
+      case "job-cancel":
+      case "job-day":
+      case "job-toggle":
+      case "job-save":
+      case "job-delete":
+        await this._jobAction(b.dataset.action, v);
+        break;
       case "locate":
         await this._call("vacuum", "locate");
         break;
@@ -1291,6 +1437,7 @@ const SCHEMA = [
     name: "",
     schema: [
       { name: "show_map", selector: { boolean: {} } },
+      { name: "show_schedule", selector: { boolean: {} } },
       { name: "show_settings", selector: { boolean: {} } },
       { name: "show_consumables", selector: { boolean: {} } },
       { name: "room_names", selector: { boolean: {} } },
@@ -1307,6 +1454,7 @@ const LABELS = {
   layout: "Layout",
   height: "Card height side by side (px, or e.g. calc(100vh - 200px); empty = as needed)",
   show_map: "Map",
+  show_schedule: "Schedule (stored on the robot, same as in its app)",
   show_settings: "Cleaning settings",
   show_consumables: "Maintenance",
   room_names: "Room names on the map (off if the map picture already has them)",
@@ -1314,7 +1462,7 @@ const LABELS = {
 
 class VacuumControlCardEditor extends Base {
   setConfig(config) {
-    this._config = { show_map: true, show_settings: true, show_consumables: true, map_display: "inline", map_height: 220, layout: "auto", room_names: true, ...config };
+    this._config = { show_map: true, show_schedule: true, show_settings: true, show_consumables: true, map_display: "inline", map_height: 220, layout: "auto", room_names: true, ...config };
     this._render();
   }
 
