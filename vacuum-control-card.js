@@ -5,7 +5,16 @@
  * the vacuum entity, select/sensor/button entities and the dreame_vacuum.* services.
  */
 
-const VERSION = "0.4.0";
+const VERSION = "0.5.0";
+/** From this width on (px) the controls sit left of the map instead of below it. */
+const SIDE_FROM = 860;
+
+/** Controls beside the map? layout: auto (by width), stacked or side. A map that only opens as a popup needs no room. */
+export function sideBySide(config, width) {
+  if (!config.show_map || config.map_display === "popup") return false;
+  if (config.layout === "stacked") return false;
+  return config.layout === "side" ? width >= 600 : width >= SIDE_FROM;
+}
 const DOMAIN = "dreame_vacuum";
 const MIN_ZONE_MM = 200;
 const WALL_HIT_MM = 250;
@@ -181,6 +190,14 @@ ha-card { overflow: hidden; padding-bottom: 8px; }
 .map-fit { height: var(--map-h, 220px); display: flex; align-items: center; justify-content: center; }
 .map-inner { position: relative; width: min(100%, calc(var(--map-h, 220px) * var(--map-aspect, 1))); }
 .map-section.open .map-fit { height: auto; }
+/* Wide: controls on the left, the map fills the whole right side. */
+ha-card.side { --side-w: clamp(320px, 36%, 440px); position: relative; box-sizing: border-box; padding-right: calc(100% - var(--side-w)); min-height: max(var(--side-h, 0px), calc(var(--map-min, 220px) + 24px)); }
+ha-card.side .map-section:not(.open) .map-wrap { position: absolute; left: var(--side-w); right: 12px; top: 12px; bottom: 12px; margin: 0; }
+ha-card.side .map-section:not(.open) .map-fit { height: 100%; container-type: size; }
+ha-card.side .map-section:not(.open) .map-inner { width: min(100cqw, calc(100cqh * var(--map-aspect, 1))); }
+ha-card.side .map-section:not(.open) .chips.line { flex-wrap: wrap; }
+ha-card.side .map-section:not(.open) .scroll-x { overflow: visible; }
+ha-card.side .map-section:not(.open) .row.nowrap { align-items: flex-start; }
 .map-wrap img { display: block; width: 100%; height: auto; user-select: none; -webkit-user-drag: none; }
 .map-section.popup-only:not(.open) { display: none; }
 .map-section:not(.open) .popup-head, .map-section:not(.open) .popup-actions { display: none; }
@@ -319,6 +336,8 @@ class VacuumControlCard extends Base {
       max_zones: 5,
       map_display: "inline",
       map_height: 220,
+      layout: "auto",
+      room_names: true,
       ...config,
     };
     this._built = false;
@@ -502,10 +521,14 @@ class VacuumControlCard extends Base {
     this._img = root.querySelector("img");
     this._svg = root.querySelector("svg");
     this._section = root.querySelector(".map-section");
+    this._card = root.querySelector("ha-card");
     if (this._img) {
       // Inline the map always takes map_height px, whatever its shape, so several cards line up.
       const h = Math.max(80, Math.min(1000, Number(this._config.map_height) || 220));
       this._section.style.setProperty("--map-h", `${h}px`);
+      this._card.style.setProperty("--map-min", `${h}px`);
+      const tall = this._config.height; // side by side: number = px, or any CSS length
+      if (tall != null && tall !== "") this._card.style.setProperty("--side-h", /^\d+(\.\d+)?$/.test(String(tall)) ? `${tall}px` : String(tall));
       this._img.addEventListener("load", () => {
         const { naturalWidth: w, naturalHeight: h } = this._img;
         this._svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
@@ -524,7 +547,54 @@ class VacuumControlCard extends Base {
     root.addEventListener("click", (e) => this._onClick(e));
     root.addEventListener("change", (e) => this._onChange(e));
     this._built = true;
+    this._userToggled = this._openWatched = false;
+    this._openKey = null;
+    this._watchWidth();
     this._update();
+  }
+
+  /** Side by side or stacked follows the width the card gets. */
+  _watchWidth() {
+    this._ro?.disconnect();
+    const fit = () => {
+      this._card?.classList.toggle("side", sideBySide(this._config, this.clientWidth));
+      this._openWhereRoom();
+    };
+    this._ro = new ResizeObserver(fit);
+    this._ro.observe(this);
+    fit();
+  }
+
+  /**
+   * Side by side leaves space under the controls: settings and maintenance stay open there as far as they fit.
+   * Decided again only when something about the space changes, and never after the user opened or closed one.
+   */
+  _openWhereRoom() {
+    const card = this._card;
+    const last = card?.querySelector(".ver");
+    if (this._userToggled || !last?.offsetHeight) return; // not laid out yet: the resize observer calls again
+    const side = card.classList.contains("side");
+    const body = card.querySelectorAll(".chip, .setting, .con").length;
+    const key = [side, innerWidth, innerHeight, this._mode, body].join();
+    if (key === this._openKey) return;
+    this._openKey = key;
+    const parts = [...card.querySelectorAll("details")];
+    if (!this._openWatched) {
+      this._openWatched = true;
+      for (const d of parts) d.querySelector("summary").addEventListener("click", () => (this._userToggled = true));
+    }
+    for (const d of parts) d.open = false;
+    if (!side) return;
+    // a dashboard may shrink the card with css zoom; vh heights do not shrink with it
+    const room = parseFloat(getComputedStyle(card).minHeight) * (card.currentCSSZoom || 1) - 12;
+    for (const d of parts) {
+      d.open = true;
+      if (last.offsetTop + last.offsetHeight > room) d.open = false;
+    }
+  }
+
+  connectedCallback() {
+    if (this._built) this._watchWidth();
   }
 
   _update() {
@@ -547,6 +617,7 @@ class VacuumControlCard extends Base {
     this._renderStats();
     if (this._config.show_settings) this._renderSettings();
     if (this._config.show_consumables) this._renderConsumables();
+    this._openWhereRoom();
   }
 
   _renderHead() {
@@ -605,6 +676,7 @@ class VacuumControlCard extends Base {
   }
 
   disconnectedCallback() {
+    this._ro?.disconnect();
     if (this._popupOpen) this._setPopup(false);
   }
 
@@ -856,6 +928,7 @@ class VacuumControlCard extends Base {
       for (const r of m.rooms) {
         const [cx, cy] = toMap(t, (r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2);
         const i = this._sel.indexOf(r.id);
+        if (this._config.room_names === false) continue; // the map picture has its own; the buttons show the order
         out += `<text class="room-label ${i >= 0 ? "sel" : ""}" data-room="${r.id}" x="${cx}" y="${cy}" font-size="${fs}" stroke-width="${fs / 6}" text-anchor="middle" dominant-baseline="middle">${i >= 0 ? i + 1 + ". " : ""}${esc(r.label)}</text>`;
       }
     }
@@ -1184,6 +1257,20 @@ const SCHEMA = [
         },
       },
       { name: "map_height", selector: { number: { min: 80, max: 800, step: 10, mode: "box", unit_of_measurement: "px" } } },
+      { name: "height", selector: { text: {} } },
+      {
+        name: "layout",
+        selector: {
+          select: {
+            mode: "dropdown",
+            options: [
+              { value: "auto", label: "Automatic (map on the right when there is room)" },
+              { value: "stacked", label: "Always below each other" },
+              { value: "side", label: "Always side by side (not on phones)" },
+            ],
+          },
+        },
+      },
     ],
   },
   {
@@ -1193,6 +1280,7 @@ const SCHEMA = [
       { name: "show_map", selector: { boolean: {} } },
       { name: "show_settings", selector: { boolean: {} } },
       { name: "show_consumables", selector: { boolean: {} } },
+      { name: "room_names", selector: { boolean: {} } },
     ],
   },
 ];
@@ -1203,14 +1291,17 @@ const LABELS = {
   title: "Title (optional)",
   map_display: "Map",
   map_height: "Map height on the card",
+  layout: "Layout",
+  height: "Card height side by side (px, or e.g. calc(100vh - 200px); empty = as needed)",
   show_map: "Map",
   show_settings: "Cleaning settings",
   show_consumables: "Maintenance",
+  room_names: "Room names on the map (off if the map picture already has them)",
 };
 
 class VacuumControlCardEditor extends Base {
   setConfig(config) {
-    this._config = { show_map: true, show_settings: true, show_consumables: true, map_display: "inline", map_height: 220, ...config };
+    this._config = { show_map: true, show_settings: true, show_consumables: true, map_display: "inline", map_height: 220, layout: "auto", room_names: true, ...config };
     this._render();
   }
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0 — 2026-12-28
+
+- With enough room (860 px and more) the controls sit on the left and the map fills the right side; all rooms are visible at once. Narrower cards look the same as before. Option `layout`: `auto`, `stacked` or `side`; `height` sets how tall the side-by-side card is.
+- Side by side, cleaning settings and maintenance start opened when there is room for them.
+- Option `room_names`: turn the names on the map off when the map picture already has them.
+
 ## 0.4.0 — 2026-12-02
 
 - Map size is now a fixed height in pixels (`map_height`, default 220 px) instead of a percentage. The whole map is fitted into that box and centred, so cards line up no matter the map's shape. `map_size` is no longer used — set `map_height` instead.

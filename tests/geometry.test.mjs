@@ -10,6 +10,7 @@ import {
   parseRooms,
   normRect,
   distToSegment,
+  sideBySide,
 } from "../vacuum-control-card.js";
 
 // Calibration as the integration publishes it: vacuum (0,0),(1000,0),(0,1000) -> image pixels.
@@ -70,4 +71,15 @@ test("normRect and distToSegment", () => {
   assert.deepEqual(normRect(5, 9, 1, 2), [1, 2, 5, 9]);
   assert.equal(distToSegment(0, 5, -10, 0, 10, 0), 5);
   assert.equal(distToSegment(20, 0, -10, 0, 10, 0), 10);
+});
+
+test("controls sit beside the map only when there is room", () => {
+  const c = { show_map: true, map_display: "inline", layout: "auto" };
+  assert.equal(sideBySide(c, 1200), true);
+  assert.equal(sideBySide(c, 600), false);
+  assert.equal(sideBySide({ ...c, layout: "stacked" }, 1200), false);
+  assert.equal(sideBySide({ ...c, layout: "side" }, 700), true);
+  assert.equal(sideBySide({ ...c, layout: "side" }, 380), false);
+  assert.equal(sideBySide({ ...c, map_display: "popup" }, 1200), false);
+  assert.equal(sideBySide({ ...c, show_map: false }, 1200), false);
 });

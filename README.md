@@ -47,6 +47,9 @@ show_consumables: true
 max_zones: 5
 map_display: inline                # inline = scaled map on the card, popup = only a Map button
 map_height: 220                    # map height on the card, in pixels
+layout: auto                       # auto = map on the right from 860 px card width, stacked, side
+room_names: true                   # false = the map picture already shows the room names
+height: calc(100vh - 200px)        # how tall the side-by-side card is (px or any CSS length)
 settings:                          # override which select entities appear
   - select.my_vacuum_suction_level
   - select.my_vacuum_cleaning_mode
